@@ -1,0 +1,5 @@
+# Starship. Only the modules named here render — the default format
+# shows a dozen more (cloud accounts, package versions, …) on every
+# prompt. Everything else is starship's defaults.
+format = "$directory$git_branch$git_status$python$nodejs$cmd_duration$line_break$character"
+add_newline = false

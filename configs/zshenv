@@ -1,0 +1,30 @@
+# ~/.zshenv — sourced by EVERY zsh: interactive, login, and above all the
+# non-interactive ones. That last case is the point of this file.
+#
+# PATH set only in .zshrc reaches interactive shells and nothing else: a
+# script, an editor subprocess or an AI harness running a build would
+# get a different `node` from the one I type. Reviewing on one runtime
+# while the agent builds on another is an invisible bug generator —
+# both shells report success.
+#
+# Kept deliberately minimal. .zshenv runs for every single zsh, so
+# anything slow or interactive here is a tax on every script on the
+# machine. PATH and nothing else.
+
+# Base: user bins, then brew.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+
+# Keg-only formulae aren't symlinked into /opt/homebrew/bin, so their bin
+# dirs go on by hand. python@3.12 via libexec/bin — the only place brew
+# provides a bare `python3`/`python`. Guarded on the directory existing,
+# so a Mac without brew just skips them.
+for _kb in /opt/homebrew/opt/node@24/bin \
+           /opt/homebrew/opt/python@3.12/libexec/bin
+do [[ -d "$_kb" ]] && PATH="$_kb:$PATH"; done
+unset _kb
+
+# Machine-local env — this Mac's own PATH and tooling. Untracked.
+[[ -f "$HOME/.zshenv.local" ]] && source "$HOME/.zshenv.local"
+
+typeset -U PATH
+export PATH

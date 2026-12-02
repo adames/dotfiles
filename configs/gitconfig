@@ -1,0 +1,20 @@
+[init]
+	defaultBranch = main
+[pull]
+	rebase = true
+[push]
+	autoSetupRemote = true
+[merge]
+	conflictstyle = zdiff3
+[diff]
+	colorMoved = default
+	algorithm = histogram
+[rerere]
+	enabled = true
+# delta as pager lives in a separate file an overlay may deploy — git
+# skips an include that doesn't exist and falls back to less. Then the
+# machine-local layer, last so it wins.
+[include]
+	path = ~/.config/git/delta
+[include]
+	path = ~/.gitconfig.local

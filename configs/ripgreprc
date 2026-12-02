@@ -1,0 +1,7 @@
+--smart-case
+--hidden
+--follow
+--max-columns=200
+--max-columns-preview
+# --hidden searches dotdirs; .gitignore still applies, .git itself doesn't.
+--glob=!.git
