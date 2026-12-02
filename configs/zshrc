@@ -1,6 +1,10 @@
-# PATH is not set here. ~/.zshenv owns it (every zsh reads that), and
-# ~/.zprofile re-asserts it for login shells after Apple's path_helper has
-# had its way — both run before this file, so don't source .zshenv again.
+# PATH is not set here. Where this repo manages PATH at all, ~/.zshenv
+# owns it (every zsh reads that) and ~/.zprofile re-asserts it for login
+# shells — both run before this file. On a guest machine PATH is left to
+# whoever administers it.
+#
+# Every tool below is optional: each hook checks for its binary or file
+# first, so this file works on a Mac with nothing but stock zsh.
 
 # vi-mode first: fzf/autosuggestions bind to the active keymap at source time.
 bindkey -v
@@ -44,8 +48,8 @@ SAVEHIST=10000
 HISTFILE=~/.zsh_history
 setopt HIST_IGNORE_DUPS HIST_IGNORE_SPACE SHARE_HISTORY
 
-export EDITOR='nvim'
-export RIPGREP_CONFIG_PATH="$HOME/.ripgreprc"
+if command -v nvim &>/dev/null; then export EDITOR='nvim'; else export EDITOR='vim'; fi
+[[ -f "$HOME/.ripgreprc" ]] && export RIPGREP_CONFIG_PATH="$HOME/.ripgreprc"
 
 alias ll='ls -lah'
 alias la='ls -A'

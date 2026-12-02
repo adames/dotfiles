@@ -30,15 +30,30 @@ editing instead of erroring on every buffer.
 
 ## A guest by default
 
-On a Mac with no overlay this repo assumes it doesn't own the machine.
-The first overwrite of a file it didn't write keeps the old one as
-`<file>.pre-dotfiles`, and its contents move into the local layer ours
-reads last: `~/.gitconfig.local` (included after everything, so
-identity, credential helpers and signing win), `~/.zshenv.local` and
+On a Mac with no overlay this repo assumes it doesn't own the machine,
+and that only approved software may run there. So the guest set is near
+empty, and every file in it is inert on its own:
+
+- **git** — settings only; identity stays in the local layer.
+- **zsh** — vi-mode, history, aliases. Each tool hook checks for its
+  binary first, so stock zsh is enough.
+- **tmux** — the prefix and bindings; unused if tmux isn't installed.
+- **Editor** — `configs/vimrc`, deployed as `~/.vimrc` and as Neovim's
+  `init.vim`. No plugin manager, so nothing is fetched or executed that
+  didn't ship with the editor.
+- **starship, ripgrep** — config files read only by those tools.
+
+What a guest does not get: PATH handling (whoever administers the Mac
+owns PATH), the full Neovim config (it clones a plugin manager and
+plugins from GitHub on first start), and `ws-doctor` in `~/.local/bin`.
+
+Nor does it clobber. The first overwrite of a file it didn't write keeps
+the old one as `<file>.pre-dotfiles`, and its contents move into the
+local layer ours reads last: `~/.gitconfig.local` (included after
+everything, so identity, credential helpers and signing win) and
 `~/.zshrc.local` (sourced by ours). Nothing in a config assumes a
 package manager: delta lives in a separate include git skips when
-absent, and every brew path in `zshenv` is guarded on the directory
-existing.
+absent.
 
 ## Overlays
 
@@ -53,9 +68,10 @@ files:
   It is data, not code.
 
 `config_manifest` in `lib/common.sh` appends those entries to its own,
-so `bootstrap.sh` deploys both sets and `ws-doctor` drift-checks both.
-A machine with an overlay is treated as owned: replaced files are not
-kept as `.pre-dotfiles`.
+so `bootstrap.sh` deploys both and `ws-doctor` drift-checks both. A
+machine with an overlay is treated as owned: it gets the full set —
+PATH, the Neovim config with plugins, `ws-doctor` — and replaced files
+are not kept as `.pre-dotfiles`.
 
 The overlay sources `lib/common.sh` for logging, `install_file` and
 `deploy_configs`, and runs whatever else it likes around them.
@@ -92,8 +108,8 @@ so the floor is enforced rather than remembered.
 
 | Concern | Owner |
 |---|---|
-| Terminal keys | `configs/tmux.conf`, `zshrc`, `nvim-init.lua`, `nvim-keymaps.lua` — nothing set by hand in an app |
-| What gets deployed where | `config_manifest` in `lib/common.sh`, plus the overlay's `manifest` |
+| Terminal keys | `configs/tmux.conf`, `zshrc`, `nvim-init.lua`, `nvim-keymaps.lua` (guest: `vimrc`) — nothing set by hand in an app |
+| What gets deployed where | `config_manifest` in `lib/common.sh` — guest or owned set — plus the overlay's `manifest` |
 | Machine-specific settings | the untracked `.local` files |
 | Packages, OS settings | an overlay, or whoever administers the machine |
 | Health check | `bin/ws-doctor` (config drift) |

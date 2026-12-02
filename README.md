@@ -8,12 +8,25 @@ The terminal, the same on every Mac I sit at.
 Ghostty → tmux (C-Space) → zsh (vi-mode, fzf, zoxide) → Neovim (Space leader)
 ```
 
-This repo is the portable part: zsh, tmux, Neovim, git, starship and
-ripgrep configs, and nothing else. It installs no packages, needs no
-sudo and touches no system settings, so it is safe on a Mac someone
-else administers. What a particular machine needs beyond that —
+This repo is the portable part: zsh, tmux, editor and git configs, and
+nothing else. It installs no packages, needs no sudo and touches no
+system settings. What a particular machine needs beyond that —
 packages, OS defaults, more configs — belongs to an
 [overlay](docs/architecture.md#overlays), a separate repo.
+
+It deploys one of two sets:
+
+| | Guest machine (no overlay) | Owned machine (overlay) |
+|---|---|---|
+| git settings, zsh, tmux keys | yes | yes |
+| starship and ripgrep configs (inert unless installed) | yes | yes |
+| Editor | plugin-free `vimrc`, for vim and Neovim | full Neovim config, which fetches plugins |
+| PATH (`.zshenv`, `.zprofile`) | no | yes |
+| `ws-doctor` in `~/.local/bin` | no | yes |
+
+On its own, then, it is near empty: nothing is downloaded, PATH is left
+alone and nothing lands in a bin directory. That is the set for a Mac
+someone else administers, where only approved software may run.
 
 One `bootstrap.sh`, idempotent — re-running it is the only verb. Edit
 `configs/`, never the deployed copy: bootstrap *copies* files out, so a
@@ -31,16 +44,44 @@ It never silently clobbers. The first time it replaces a file it didn't
 write, the old one is kept as `<file>.pre-dotfiles`, and its contents
 carry forward into the local layer ours reads last: a displaced
 `~/.gitconfig` becomes `~/.gitconfig.local` (identity, credential
-helpers), displaced zsh files seed `~/.zshenv.local` and
-`~/.zshrc.local`. Machine-specific settings go in those `.local` files
-from then on — `git config --file ~/.gitconfig.local`, not `--global`,
+helpers), a displaced `~/.zshrc` seeds `~/.zshrc.local`.
+Machine-specific settings go in those `.local` files from then on — `git config --file ~/.gitconfig.local`, not `--global`,
 which the next run would revert.
 
-The configs expect these on PATH and degrade without them: `tmux`,
-`nvim`, `starship`, `fzf`, `fd`, `rg`, `zoxide`. `delta`,
-`tree-sitter`, `pyright-langserver` and `tsc` are optional — without
-them git pages with `less`, nvim uses plain syntax, and the language
-servers stay off.
+Every tool is optional. The zsh config turns on `starship`, `fzf`,
+`fd`, `zoxide` and the zsh plugins only where each is already
+installed, and works on stock zsh with none of them. `tmux.conf` and
+the editor config sit unused if their program is absent. On an owned
+machine `delta`, `tree-sitter`, `pyright-langserver` and `tsc` are
+optional too — without them git pages with `less`, nvim uses plain
+syntax, and the language servers stay off.
+
+### Guest machines
+
+```sh
+git clone https://github.com/adames/dotfiles.git ~/dotfiles
+~/dotfiles/bootstrap.sh
+~/dotfiles/bin/ws-doctor     # run from the clone; it is not installed
+```
+
+The plugin-free editor keeps the Space leader, the options and the
+`Space b…` buffer keys; `-` opens the built-in file browser. The `f…`,
+`gd`/`gr`/`K` and `Space tv` rows of the Keys table need the full
+Neovim config.
+
+A guest machine that once had the fuller set deployed still has those
+files. Neovim will not start with both `init.lua` and `init.vim`, and
+the plugins it downloaded are still on disk:
+
+```sh
+rm ~/.config/nvim/init.lua ~/.config/nvim/lazy-lock.json ~/.config/nvim/after/plugin/keymaps.lua
+rm -rf ~/.local/share/nvim/lazy
+rm ~/.local/bin/ws-doctor
+```
+
+An old `~/.zshenv` and `~/.zprofile` from this repo are harmless (they
+only add Homebrew directories that exist, then read `~/.zshenv.local`);
+to drop them, `mv ~/.zshenv.local ~/.zshenv && rm ~/.zprofile`.
 
 ## Keys
 
@@ -73,6 +114,7 @@ iTerm2, Left Option → Esc+.
 
 ```sh
 ws-doctor            # does every deployed config still match configs/?
+                     # (guest machine: ~/dotfiles/bin/ws-doctor)
 tests/run-all.sh     # pure-bash critical path
 ```
 
@@ -95,7 +137,7 @@ coverage can't drift from reality. The tests deploy into a throwaway
 ├── bootstrap.sh    # entry point
 ├── lib/            # logging, install_file, the deploy manifest, the overlay hook
 ├── bin/            # ws-doctor
-├── configs/        # tmux, zsh, nvim, git, starship, ripgrep
+├── configs/        # tmux, zsh, nvim, vimrc, git, starship, ripgrep
 ├── tests/          # run-all.sh + the critical-path tests CI runs
 └── docs/           # architecture
 ```

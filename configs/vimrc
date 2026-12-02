@@ -1,0 +1,43 @@
+" Plugin-free editor config, for a Mac where nothing may be downloaded.
+" Read by stock vim (~/.vimrc) and by Neovim (~/.config/nvim/init.vim).
+" Same leader, options and buffer keys as the full Neovim config, built
+" from what ships in the box.
+
+let mapleader = " "
+let maplocalleader = " "
+
+syntax on
+filetype plugin indent on
+
+set number relativenumber
+set expandtab tabstop=2 shiftwidth=2 smartindent
+set ignorecase smartcase
+set noswapfile
+set signcolumn=yes
+set updatetime=250
+set splitbelow splitright
+set hidden
+set backspace=indent,eol,start
+set incsearch hlsearch
+
+" Persistent undo. Neovim has a default directory; vim needs one made.
+if !has('nvim')
+  let s:undo = expand('~/.vim/undo')
+  if !isdirectory(s:undo) | call mkdir(s:undo, 'p') | endif
+  let &undodir = s:undo
+endif
+set undofile
+
+if has('termguicolors') && $COLORTERM =~# 'truecolor\|24bit'
+  set termguicolors
+endif
+
+nnoremap <leader>bn :bnext<CR>
+nnoremap <leader>bp :bprevious<CR>
+nnoremap <leader>bd :bdelete<CR>
+" Close every other buffer; modified ones are kept and reported.
+nnoremap <leader>bo :silent! execute '%bdelete\|edit #\|bdelete #'<CR>
+
+" `-` opens the parent directory, with the built-in file browser.
+let g:netrw_banner = 0
+nnoremap - :Explore<CR>

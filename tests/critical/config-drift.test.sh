@@ -23,23 +23,41 @@ DOTFILES_DIR="$REPO_ROOT"
   exit 1
 }
 
-# 1. Every source in the manifest exists. A manifest entry pointing at a
+# owned_home — a throwaway HOME registered to an overlay with an empty
+# manifest, so config_manifest prints the owned set. Echoes "home overlay".
+owned_home() {
+  local h o; h="$(mktemp -d)"; o="$(mktemp -d)"
+  mkdir -p "$h/.local/state/dotfiles"
+  : > "$o/manifest"
+  printf '%s' "$o" > "$h/.local/state/dotfiles/overlay"
+  printf '%s %s' "$h" "$o"
+}
+
+# 1. Every source in both sets exists. A manifest entry pointing at a
 #    file that was renamed or deleted deploys nothing and warns forever.
 test_manifest_sources_exist() {
-  local n=0 gone=0 src
+  local guest=0 owned=0 gone=0 src h o tmp
+  tmp="$(mktemp -d)"
   while IFS='|' read -r src _; do
     [[ -n "$src" ]] || continue
-    n=$((n + 1))
-    [[ -f "$src" ]] || { echo "FAIL: manifest source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
-  done < <(config_manifest)
+    guest=$((guest + 1))
+    [[ -f "$src" ]] || { echo "FAIL: guest source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
+  done < <(HOME="$tmp" config_manifest)
+  read -r h o <<<"$(owned_home)"
+  while IFS='|' read -r src _; do
+    [[ -n "$src" ]] || continue
+    owned=$((owned + 1))
+    [[ -f "$src" ]] || { echo "FAIL: owned source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
+  done < <(HOME="$h" config_manifest)
+  rm -rf "$tmp" "$h" "$o"
 
-  # >= 10: the count is the coverage. A regression to a short hand-kept
-  # list is what this floor catches.
-  if (( n >= 10 && gone == 0 )); then
-    echo "PASS: all $n manifest sources present"
+  # The floors are the coverage: a regression to a short hand-kept list
+  # is what they catch. Guest is small on purpose, but never empty.
+  if (( guest >= 5 && owned >= 10 && owned > guest && gone == 0 )); then
+    echo "PASS: all manifest sources present (guest $guest, owned $owned)"
     ((pass++))
   else
-    echo "FAIL: manifest has $n entries ($gone missing sources; expected >= 10, 0 missing)"
+    echo "FAIL: manifest guest=$guest owned=$owned missing=$gone (expected >= 5, >= 10, 0)"
     ((fail++))
   fi
 }
@@ -76,13 +94,13 @@ test_doctor_covers_manifest() {
   local manifest_n doctor_n out
   manifest_n=$(config_manifest | grep -c .)
   out=$("$DOCTOR" 2>&1)
-  # Every closing line carries "<total> configs" — "11 configs in sync",
-  # "11 configs: 2 not deployed", "1 of 11 configs drifted" — so this reads
+  # Every closing line carries "<total> configs" — "7 configs in sync",
+  # "7 configs: 2 not deployed", "1 of 7 configs drifted" — so this reads
   # coverage whether the machine is clean, drifted, or (as on CI) has
   # nothing deployed at all.
   doctor_n=$(sed -nE 's/.*[^0-9]([0-9]+) configs.*/\1/p' <<<"$out" | tail -1)
 
-  if [[ "$doctor_n" == "$manifest_n" ]] && (( manifest_n >= 10 )); then
+  if [[ "$doctor_n" == "$manifest_n" ]] && (( manifest_n >= 5 )); then
     echo "PASS: ws-doctor covers all $doctor_n manifest entries"
     ((pass++))
   else
@@ -119,8 +137,9 @@ test_doctor_runs() {
   fi
 }
 
-# 5. A machine with no overlay (one this repo is a guest on): nothing but
-#    the portable set lands, and a gitconfig someone else wrote survives
+# 5. A machine with no overlay (one this repo is a guest on): only the
+#    near-empty set lands — nothing that sets PATH, fetches plugins or
+#    sits in a bin directory — and a gitconfig someone else wrote survives
 #    as the local layer instead of being clobbered.
 test_guest_machine() {
   local tmp; tmp="$(mktemp -d)"
@@ -131,7 +150,12 @@ test_guest_machine() {
 
   local bad=""
   grep -q elsewhere.example "$tmp/.npmrc" 2>/dev/null || bad="$bad ~/.npmrc clobbered;"
-  [[ -f "$tmp/.zshrc" ]] || bad="$bad portable files missing;"
+  [[ -f "$tmp/.zshrc" && -f "$tmp/.tmux.conf" ]] || bad="$bad portable files missing;"
+  cmp -s "$REPO_ROOT/configs/vimrc" "$tmp/.vimrc" || bad="$bad ~/.vimrc not deployed;"
+  cmp -s "$REPO_ROOT/configs/vimrc" "$tmp/.config/nvim/init.vim" || bad="$bad nvim init.vim not deployed;"
+  [[ -e "$tmp/.config/nvim/init.lua" ]] && bad="$bad plugin-fetching nvim config deployed;"
+  [[ -e "$tmp/.zshenv" || -e "$tmp/.zprofile" ]] && bad="$bad PATH files deployed;"
+  [[ -e "$tmp/.local/bin" ]] && bad="$bad something landed in ~/.local/bin;"
   grep -q me@elsewhere.example "$tmp/.gitconfig.local" 2>/dev/null || bad="$bad git identity lost;"
   cmp -s "$REPO_ROOT/configs/gitconfig" "$tmp/.gitconfig" || bad="$bad ~/.gitconfig not ours;"
   grep -q MANAGED_TOOL "$tmp/.zshrc.local" 2>/dev/null || bad="$bad previous zshrc not carried into ~/.zshrc.local;"
@@ -140,7 +164,7 @@ test_guest_machine() {
   rm -rf "$tmp"
 
   if [[ -z "$bad" ]]; then
-    echo "PASS: a guest machine gets the portable set and keeps its own gitconfig"
+    echo "PASS: a guest machine gets the near-empty set and keeps its own gitconfig"
     ((pass++))
   else
     echo "FAIL: guest machine:$bad"
@@ -157,8 +181,10 @@ test_overlay() {
   printf '# a comment\nconfigs/extra|.config/extra/config\nconfigs/extra|.local/bin/extra|755\n' > "$ov/manifest"
   printf '%s' "$ov" > "$tmp/.local/state/dotfiles/overlay"
   printf 'export OLD=1\n' > "$tmp/.zshrc"
-  local base with
-  base=$(HOME="$(mktemp -d)" config_manifest | grep -c .)
+  local base with bh bo
+  read -r bh bo <<<"$(owned_home)"
+  base=$(HOME="$bh" config_manifest | grep -c .)
+  rm -rf "$bh" "$bo"
   with=$(HOME="$tmp" config_manifest | grep -c .)
   ( HOME="$tmp" deploy_configs ) >/dev/null 2>&1
 
@@ -167,10 +193,12 @@ test_overlay() {
   cmp -s "$ov/configs/extra" "$tmp/.config/extra/config" || bad="$bad overlay file not deployed;"
   [[ -x "$tmp/.local/bin/extra" ]] || bad="$bad overlay mode not applied;"
   [[ -e "$tmp/.zshrc.pre-dotfiles" ]] && bad="$bad kept .pre-dotfiles on an owned machine;"
+  [[ -f "$tmp/.config/nvim/init.lua" && -f "$tmp/.zshenv" && -x "$tmp/.local/bin/ws-doctor" ]] || bad="$bad owned set incomplete;"
+  [[ -e "$tmp/.vimrc" || -e "$tmp/.config/nvim/init.vim" ]] && bad="$bad guest editor config on an owned machine;"
   rm -rf "$tmp" "$ov"
 
   if [[ -z "$bad" ]]; then
-    echo "PASS: an overlay's manifest deploys alongside the portable set"
+    echo "PASS: an owned machine gets the full set plus the overlay's manifest"
     ((pass++))
   else
     echo "FAIL: overlay:$bad"

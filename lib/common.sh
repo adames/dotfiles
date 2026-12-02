@@ -103,8 +103,9 @@ has_tty() { [[ -t 0 ]]; }
 # the manifest below. It registers by writing its path to the stamp, so
 # ws-doctor, run later with no environment, checks the same set.
 #
-# No overlay means a machine this repo is a guest on: deploys there never
-# silently clobber (see install_file).
+# No overlay means a machine this repo is a guest on: it gets the
+# near-empty set (see config_manifest) and deploys there never silently
+# clobber (see install_file).
 overlay_stamp() { printf '%s/.local/state/dotfiles/overlay' "$HOME"; }
 overlay_dir() {
   local d
@@ -131,16 +132,37 @@ install_file() {
 # ─── the deploy manifest ─────────────────────────────────────────────────────
 # One list of `src|dst[|mode]`, read by bootstrap (to deploy) and by
 # bin/ws-doctor (to detect drift). One list can't drift from itself.
+#
+# Two sets. A guest machine (no overlay) gets the near-empty one: nothing
+# that downloads code, sets PATH or lands in a bin directory — git, zsh,
+# tmux, a plugin-free editor config, and two inert files that only matter
+# if starship or ripgrep happen to be installed. An owned machine gets
+# the rest: PATH, the full Neovim config (which fetches plugins) and
+# ws-doctor, plus whatever the overlay lists.
 config_manifest() {
-  local line
+  local line o
+  o="$(overlay_dir)"
   for line in \
-    "configs/zshenv|.zshenv" \
-    "configs/zprofile|.zprofile" \
+    "configs/gitconfig|.gitconfig" \
     "configs/zshrc|.zshrc" \
     "configs/tmux.conf|.tmux.conf" \
     "configs/starship.toml|.config/starship.toml" \
-    "configs/gitconfig|.gitconfig" \
-    "configs/ripgreprc|.ripgreprc" \
+    "configs/ripgreprc|.ripgreprc"
+  do
+    printf '%s/%s\n' "$DOTFILES_DIR" "${line/|/|$HOME/}"
+  done
+  if [[ -z "$o" ]]; then
+    for line in \
+      "configs/vimrc|.vimrc" \
+      "configs/vimrc|.config/nvim/init.vim"
+    do
+      printf '%s/%s\n' "$DOTFILES_DIR" "${line/|/|$HOME/}"
+    done
+    return 0
+  fi
+  for line in \
+    "configs/zshenv|.zshenv" \
+    "configs/zprofile|.zprofile" \
     "configs/nvim-init.lua|.config/nvim/init.lua" \
     "configs/nvim-lazy-lock.json|.config/nvim/lazy-lock.json" \
     "configs/nvim-keymaps.lua|.config/nvim/after/plugin/keymaps.lua" \
@@ -150,9 +172,6 @@ config_manifest() {
   done
   # The overlay's own entries: its `manifest` file, in the same form —
   # src relative to the overlay, dst relative to $HOME. Data, not code.
-  local o
-  o="$(overlay_dir)"
-  [[ -n "$o" ]] || return 0
   while IFS= read -r line; do
     case "$line" in ''|'#'*) continue ;; esac
     printf '%s/%s\n' "$o" "${line/|/|$HOME/}"
@@ -167,8 +186,12 @@ deploy_configs() {
     [[ -n "$src" ]] || continue
     install_file "$src" "$dst" "${mode:-644}"
   done < <(config_manifest)
+  # Neovim refuses to start with both; init.lua here means a fuller
+  # config was deployed to this machine before it became a guest.
+  if [[ -z "$(overlay_dir)" && -e "$HOME/.config/nvim/init.lua" ]]; then
+    warn "~/.config/nvim/init.lua conflicts with the plugin-free init.vim — remove it (README, Guest machines)"
+  fi
   ensure_gitconfig_local
-  seed_local "$HOME/.zshenv.local" "$HOME/.zshenv.pre-dotfiles" "$HOME/.zprofile.pre-dotfiles"
   seed_local "$HOME/.zshrc.local"  "$HOME/.zshrc.pre-dotfiles"
 }
 
