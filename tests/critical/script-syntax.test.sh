@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Critical test: every shell script in the repo parses (bash -n).
 #
-# The bin/ tools (ws-doctor) have no .sh extension, so an extension-only
+# The bin/ tools (check-configs) have no .sh extension, so an extension-only
 # lint glob silently skipped the most complex scripts in the tree. This
 # test selects scripts by content (bash/sh shebang) plus the known
 # extensionless dotfiles, then parse-checks each one — so a syntax error
@@ -38,7 +38,7 @@ fi
 
 # Sanity floor: the bin/ tools must be among the discovered set —
 # guards against a future refactor that re-hides them from the linter.
-for must in bin/ws-doctor bootstrap.sh; do
+for must in bin/check-configs bootstrap.sh; do
   found=
   for s in "${scripts[@]}"; do [[ "$s" == "$REPO_ROOT/$must" ]] && found=1 && break; done
   if [[ -n "$found" ]]; then
@@ -72,7 +72,7 @@ echo "PASS: parse-checked ${#scripts[@]} shell script(s)"
 # --exclude this file: it names the constructs it is looking for, both in
 # the pattern and in the comment above, and would otherwise flag itself.
 bash4_hits="$(grep -rnE 'declare -A|local -A|mapfile |readarray ' \
-  --include='*.sh' --include='ws-doctor' \
+  --include='*.sh' --include='check-configs' \
   --exclude='script-syntax.test.sh' \
   "$REPO_ROOT" 2>/dev/null \
   | grep -v '/\.git/' \

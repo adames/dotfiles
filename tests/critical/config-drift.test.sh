@@ -9,7 +9,7 @@ set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DOCTOR="$REPO_ROOT/bin/ws-doctor"
+CHECKER="$REPO_ROOT/bin/check-configs"
 
 pass=0; fail=0
 
@@ -84,54 +84,54 @@ test_deploy_configs_deploys_manifest() {
   fi
 }
 
-# 3. ws-doctor reports on the whole manifest, not a subset of it.
-test_doctor_covers_manifest() {
-  if [[ ! -x "$DOCTOR" ]]; then
-    echo "FAIL: ws-doctor missing or not executable"
+# 3. check-configs reports on the whole manifest, not a subset of it.
+test_checker_covers_manifest() {
+  if [[ ! -x "$CHECKER" ]]; then
+    echo "FAIL: check-configs missing or not executable"
     ((fail++))
     return
   fi
-  local manifest_n doctor_n out
+  local manifest_n checked_n out
   manifest_n=$(config_manifest | grep -c .)
-  out=$("$DOCTOR" 2>&1)
+  out=$("$CHECKER" 2>&1)
   # Every closing line carries "<total> configs" — "7 configs in sync",
   # "7 configs: 2 not deployed", "1 of 7 configs drifted" — so this reads
   # coverage whether the machine is clean, drifted, or (as on CI) has
   # nothing deployed at all.
-  doctor_n=$(sed -nE 's/.*[^0-9]([0-9]+) configs.*/\1/p' <<<"$out" | tail -1)
+  checked_n=$(sed -nE 's/.*[^0-9]([0-9]+) configs.*/\1/p' <<<"$out" | tail -1)
 
-  if [[ "$doctor_n" == "$manifest_n" ]] && (( manifest_n >= 5 )); then
-    echo "PASS: ws-doctor covers all $doctor_n manifest entries"
+  if [[ "$checked_n" == "$manifest_n" ]] && (( manifest_n >= 5 )); then
+    echo "PASS: check-configs covers all $checked_n manifest entries"
     ((pass++))
   else
-    echo "FAIL: ws-doctor covered '${doctor_n:-?}' of $manifest_n manifest entries"
+    echo "FAIL: check-configs covered '${checked_n:-?}' of $manifest_n manifest entries"
     echo "$out" | sed 's/^/       /'
     ((fail++))
   fi
 }
 
-# 4. ws-doctor's own contract: --help works, and a run exits with the
+# 4. the checker's own contract: --help works, and a run exits with the
 #    drift count rather than crashing.
-test_doctor_runs() {
-  [[ -x "$DOCTOR" ]] || return
+test_checker_runs() {
+  [[ -x "$CHECKER" ]] || return
 
-  if "$DOCTOR" --help 2>/dev/null | grep -q 'ws-doctor'; then
-    echo "PASS: ws-doctor --help prints usage"
+  if "$CHECKER" --help 2>/dev/null | grep -q 'check-configs'; then
+    echo "PASS: check-configs --help prints usage"
     ((pass++))
   else
-    echo "FAIL: ws-doctor --help prints nothing useful"
+    echo "FAIL: check-configs --help prints nothing useful"
     ((fail++))
   fi
 
   local out exit_code
-  out=$("$DOCTOR" --quiet 2>&1); exit_code=$?
+  out=$("$CHECKER" --quiet 2>&1); exit_code=$?
   # Exit code IS the drift count, so anything above the manifest size means
   # it died rather than counted.
   if (( exit_code <= $(config_manifest | grep -c .) )); then
-    echo "PASS: ws-doctor --quiet exited $exit_code (drift count)"
+    echo "PASS: check-configs --quiet exited $exit_code (drift count)"
     ((pass++))
   else
-    echo "FAIL: ws-doctor --quiet exited $exit_code"
+    echo "FAIL: check-configs --quiet exited $exit_code"
     echo "$out" | sed 's/^/       /'
     ((fail++))
   fi
@@ -193,7 +193,7 @@ test_overlay() {
   cmp -s "$ov/configs/extra" "$tmp/.config/extra/config" || bad="$bad overlay file not deployed;"
   [[ -x "$tmp/.local/bin/extra" ]] || bad="$bad overlay mode not applied;"
   [[ -e "$tmp/.zshrc.pre-dotfiles" ]] && bad="$bad kept .pre-dotfiles on an owned machine;"
-  [[ -f "$tmp/.config/nvim/init.lua" && -f "$tmp/.zshenv" && -x "$tmp/.local/bin/ws-doctor" ]] || bad="$bad owned set incomplete;"
+  [[ -f "$tmp/.config/nvim/init.lua" && -f "$tmp/.zshenv" && -x "$tmp/.local/bin/check-configs" ]] || bad="$bad owned set incomplete;"
   [[ -e "$tmp/.vimrc" || -e "$tmp/.config/nvim/init.vim" ]] && bad="$bad guest editor config on an owned machine;"
   rm -rf "$tmp" "$ov"
 
@@ -210,8 +210,8 @@ test_manifest_sources_exist
 test_deploy_configs_deploys_manifest
 test_guest_machine
 test_overlay
-test_doctor_covers_manifest
-test_doctor_runs
+test_checker_covers_manifest
+test_checker_runs
 
 echo ""
 echo "$pass passed, $fail failed"

@@ -5,7 +5,7 @@
 #
 # Tests assert behaviour, never source text:
 # - install_file idempotency
-# - config source/deploy drift (the manifest, and the doctor that reads it)
+# - config source/deploy drift (the manifest, and the checker that reads it)
 # - every script parses, and none uses a bash-4-only construct
 #
 # Output convention: each test prints its own `N passed, M failed`
