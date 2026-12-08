@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Critical test: Bootstrap idempotency
+# Bootstrap idempotency
 # Bootstrap must be safe to re-run without side effects or double-installs
 
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BOOTSTRAP="$REPO_ROOT/bootstrap.sh"
 
 pass=0; fail=0

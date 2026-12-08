@@ -101,10 +101,6 @@ has_tty() { [[ -t 0 ]]; }
 # machine (packages, OS settings, more configs) and add its own files to
 # the manifest below. It registers by writing its path to the stamp, so
 # check-configs, run later with no environment, checks the same set.
-#
-# No overlay means a machine this repo is a guest on: it gets the
-# near-empty set (see config_manifest) and deploys there never silently
-# clobber (see install_file).
 overlay_stamp() { printf '%s/.local/state/dotfiles/overlay' "$HOME"; }
 overlay_dir() {
   local d
@@ -113,17 +109,11 @@ overlay_dir() {
 }
 
 # install_file <src> <dst> [mode] — byte-compare; no-op if identical.
-# On a machine with no overlay, the first overwrite of a file someone
-# else wrote keeps it as <dst>.pre-dotfiles — that file was theirs.
 install_file() {
   local src="$1" dst="$2" mode="${3:-644}"
   [[ -f "$src" ]] || { warn "skip $dst (source missing: $src)"; return 0; }
   mkdir -p "$(dirname "$dst")"
   [[ -f "$dst" ]] && cmp -s "$src" "$dst" && return 0
-  if [[ -f "$dst" && ! -e "$dst.pre-dotfiles" && -z "$(overlay_dir)" ]]; then
-    cp -p "$dst" "$dst.pre-dotfiles"
-    note "kept the previous ${dst/#$HOME/~} as ${dst/#$HOME/~}.pre-dotfiles"
-  fi
   install -m "$mode" "$src" "$dst"
   ok "installed ${dst/#$HOME/~}"
 }
@@ -131,37 +121,16 @@ install_file() {
 # ─── the deploy manifest ─────────────────────────────────────────────────────
 # One list of `src|dst[|mode]`, read by bootstrap (to deploy) and by
 # bin/check-configs (to detect drift). One list can't drift from itself.
-#
-# Two sets. A guest machine (no overlay) gets the near-empty one: nothing
-# that downloads code, sets PATH or lands in a bin directory — git, zsh,
-# tmux, a plugin-free editor config, and two inert files that only matter
-# if starship or ripgrep happen to be installed. An owned machine gets
-# the rest: PATH, the full Neovim config (which fetches plugins) and
-# check-configs, plus whatever the overlay lists.
 config_manifest() {
   local line o
-  o="$(overlay_dir)"
   for line in \
     "configs/gitconfig|.gitconfig" \
     "configs/zshrc|.zshrc" \
-    "configs/tmux.conf|.tmux.conf" \
-    "configs/starship.toml|.config/starship.toml" \
-    "configs/ripgreprc|.ripgreprc"
-  do
-    printf '%s/%s\n' "$DOTFILES_DIR" "${line/|/|$HOME/}"
-  done
-  if [[ -z "$o" ]]; then
-    for line in \
-      "configs/vimrc|.vimrc" \
-      "configs/vimrc|.config/nvim/init.vim"
-    do
-      printf '%s/%s\n' "$DOTFILES_DIR" "${line/|/|$HOME/}"
-    done
-    return 0
-  fi
-  for line in \
     "configs/zshenv|.zshenv" \
     "configs/zprofile|.zprofile" \
+    "configs/tmux.conf|.tmux.conf" \
+    "configs/starship.toml|.config/starship.toml" \
+    "configs/ripgreprc|.ripgreprc" \
     "configs/nvim-init.lua|.config/nvim/init.lua" \
     "configs/nvim-lazy-lock.json|.config/nvim/lazy-lock.json" \
     "configs/nvim-keymaps.lua|.config/nvim/after/plugin/keymaps.lua" \
@@ -171,6 +140,8 @@ config_manifest() {
   done
   # The overlay's own entries: its `manifest` file, in the same form —
   # src relative to the overlay, dst relative to $HOME. Data, not code.
+  o="$(overlay_dir)"
+  [[ -n "$o" ]] || return 0
   while IFS= read -r line; do
     case "$line" in ''|'#'*) continue ;; esac
     printf '%s/%s\n' "$o" "${line/|/|$HOME/}"
@@ -185,41 +156,14 @@ deploy_configs() {
     [[ -n "$src" ]] || continue
     install_file "$src" "$dst" "${mode:-644}"
   done < <(config_manifest)
-  # Neovim refuses to start with both; init.lua here means a fuller
-  # config was deployed to this machine before it became a guest.
-  if [[ -z "$(overlay_dir)" && -e "$HOME/.config/nvim/init.lua" ]]; then
-    warn "~/.config/nvim/init.lua conflicts with the plugin-free init.vim — remove it (README, Guest machines)"
-  fi
   ensure_gitconfig_local
-  seed_local "$HOME/.zshrc.local"  "$HOME/.zshrc.pre-dotfiles"
-}
-
-# seed_local <local> <displaced>... — the shell's version of the gitconfig
-# move below: whatever the machine's own zsh files said (a managed PATH,
-# brew shellenv, SDK init) keeps loading, from the .local file ours
-# sources. Only when <local> doesn't exist yet, and only from files a
-# deploy displaced.
-seed_local() {
-  local dst="$1" f have=""; shift
-  [[ -e "$dst" ]] && return 0
-  for f in "$@"; do [[ -f "$f" ]] && have="$have $f"; done
-  [[ -n "$have" ]] || return 0
-  # shellcheck disable=SC2086  # $have is a deliberate word list of paths
-  cat $have > "$dst"
-  warn "${dst/#$HOME/~} seeded from the previous zsh files — review it"
 }
 
 # ensure_gitconfig_local — ~/.gitconfig.local holds identity (untracked,
-# [include]'d by configs/gitconfig). If deploying just displaced a
-# gitconfig someone else wrote, that file becomes the local layer whole —
-# identity, credential helpers, signing — rather than a stub.
+# [include]'d by configs/gitconfig). Created once as a stub, never
+# overwritten.
 ensure_gitconfig_local() {
   [[ -f "$HOME/.gitconfig.local" ]] && return 0
-  if [[ -f "$HOME/.gitconfig.pre-dotfiles" ]]; then
-    cp -p "$HOME/.gitconfig.pre-dotfiles" "$HOME/.gitconfig.local"
-    ok "~/.gitconfig.local seeded from the previous ~/.gitconfig"
-    return 0
-  fi
   cat > "$HOME/.gitconfig.local" <<'EOF'
 [user]
 	email = you@example.com

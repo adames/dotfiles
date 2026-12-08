@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Critical test: every shell script in the repo parses (bash -n).
+# Every shell script in the repo parses (bash -n).
 #
 # The bin/ tools (check-configs) have no .sh extension, so an extension-only
 # lint glob silently skipped the most complex scripts in the tree. This
@@ -10,7 +10,7 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 pass=0; fail=0
 

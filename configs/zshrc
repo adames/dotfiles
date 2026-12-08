@@ -1,7 +1,6 @@
-# PATH is not set here. Where this repo manages PATH at all, ~/.zshenv
+# PATH is not set here. ~/.zshenv
 # owns it (every zsh reads that) and ~/.zprofile re-asserts it for login
-# shells — both run before this file. On a guest machine PATH is left to
-# whoever administers it.
+# shells — both run before this file.
 #
 # Every tool below is optional: each hook checks for its binary or file
 # first, so this file works on a Mac with nothing but stock zsh.
