@@ -5,6 +5,8 @@ prefix, leader, every binding — and the same hands work on every Mac
 without thinking. Everything else about a machine is somebody else's
 job: this repo installs nothing.
 
+The README says what it does. This says why.
+
 ## Stack
 
 ```
@@ -45,7 +47,8 @@ empty, and every file in it is inert on its own:
 
 What a guest does not get: PATH handling (whoever administers the Mac
 owns PATH), the full Neovim config (it clones a plugin manager and
-plugins from GitHub on first start), and `check-configs` in `~/.local/bin`.
+plugins from GitHub on first start), and `check-configs` in
+`~/.local/bin`.
 
 Nor does it clobber. The first overwrite of a file it didn't write keeps
 the old one as `<file>.pre-dotfiles`, and its contents move into the
@@ -68,13 +71,33 @@ files:
   It is data, not code.
 
 `config_manifest` in `lib/common.sh` appends those entries to its own,
-so `bootstrap.sh` deploys both and `check-configs` drift-checks both. A
+so `bootstrap.sh` deploys both and `check-configs` checks both. A
 machine with an overlay is treated as owned: it gets the full set —
-PATH, the Neovim config with plugins, `check-configs` — and replaced files
-are not kept as `.pre-dotfiles`.
+PATH, the Neovim config with plugins, `check-configs` — and replaced
+files are not kept as `.pre-dotfiles`.
 
 The overlay sources `lib/common.sh` for logging, `install_file` and
-`deploy_configs`, and runs whatever else it likes around them.
+`deploy_configs`, and runs whatever else it likes around them. Mine
+wraps them in one command, `mac`: a report that changes nothing, a sync
+that pulls both repos and deploys, and an upgrade that adds packages and
+macOS defaults. Nothing here knows that; the contract is the two files.
+
+## Copies, and a check
+
+Configs are copied into `$HOME`, not symlinked. A symlink would make an
+edit to `~/.zshrc` an edit to the repo, which sounds convenient until a
+program rewrites its own config: the editor's plugin lockfile, a tool's
+settings. With copies the repo changes only when someone edits it on
+purpose.
+
+The price is that the two can disagree. Patch the deployed copy and the
+next run reverts it; patch `configs/` and forget to run, and the machine
+stays on the old one. Neither says a word, so `check-configs` does: it
+walks the manifest and compares every pair, and exits with the number
+that differ.
+
+It reads `config_manifest`, the same function `deploy_configs` reads.
+There is no second list to keep in step.
 
 ## PATH lives in .zshenv, and why .zprofile exists
 
@@ -112,5 +135,5 @@ so the floor is enforced rather than remembered.
 | What gets deployed where | `config_manifest` in `lib/common.sh` — guest or owned set — plus the overlay's `manifest` |
 | Machine-specific settings | the untracked `.local` files |
 | Packages, OS settings | an overlay, or whoever administers the machine |
-| Health check | `bin/check-configs` (config drift) |
+| Health check | `bin/check-configs` — deployed files against their sources |
 | Run output | `lib/common.sh` — graded lines, `run_summary` |
