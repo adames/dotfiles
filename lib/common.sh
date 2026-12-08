@@ -18,7 +18,7 @@ fi
 # array, because a bootstrap may shell out to separate processes; an array
 # would only ever collect the parent's own warnings. Exported, so children
 # append to the same log. A caller that sources common.sh outside a
-# bootstrap run (ws-doctor) gets one too and simply never prints a
+# bootstrap run (check-configs) gets one too and simply never prints a
 # summary. Explicit XXXXXX template so CI's GNU mktemp accepts it too;
 # PID-named fallback for an odd TMPDIR.
 if [[ -z "${DOTFILES_RUN_LOG:-}" ]]; then
@@ -101,7 +101,7 @@ has_tty() { [[ -t 0 ]]; }
 # installs nothing. A second repo — an overlay — can own the rest of a
 # machine (packages, OS settings, more configs) and add its own files to
 # the manifest below. It registers by writing its path to the stamp, so
-# ws-doctor, run later with no environment, checks the same set.
+# check-configs, run later with no environment, checks the same set.
 #
 # No overlay means a machine this repo is a guest on: it gets the
 # near-empty set (see config_manifest) and deploys there never silently
@@ -131,14 +131,14 @@ install_file() {
 
 # ─── the deploy manifest ─────────────────────────────────────────────────────
 # One list of `src|dst[|mode]`, read by bootstrap (to deploy) and by
-# bin/ws-doctor (to detect drift). One list can't drift from itself.
+# bin/check-configs (to detect drift). One list can't drift from itself.
 #
 # Two sets. A guest machine (no overlay) gets the near-empty one: nothing
 # that downloads code, sets PATH or lands in a bin directory — git, zsh,
 # tmux, a plugin-free editor config, and two inert files that only matter
 # if starship or ripgrep happen to be installed. An owned machine gets
 # the rest: PATH, the full Neovim config (which fetches plugins) and
-# ws-doctor, plus whatever the overlay lists.
+# check-configs, plus whatever the overlay lists.
 config_manifest() {
   local line o
   o="$(overlay_dir)"
@@ -166,7 +166,7 @@ config_manifest() {
     "configs/nvim-init.lua|.config/nvim/init.lua" \
     "configs/nvim-lazy-lock.json|.config/nvim/lazy-lock.json" \
     "configs/nvim-keymaps.lua|.config/nvim/after/plugin/keymaps.lua" \
-    "bin/ws-doctor|.local/bin/ws-doctor|755"
+    "bin/check-configs|.local/bin/check-configs|755"
   do
     printf '%s/%s\n' "$DOTFILES_DIR" "${line/|/|$HOME/}"
   done

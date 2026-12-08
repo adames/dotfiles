@@ -22,7 +22,7 @@ It deploys one of two sets:
 | starship and ripgrep configs (inert unless installed) | yes | yes |
 | Editor | plugin-free `vimrc`, for vim and Neovim | full Neovim config, which fetches plugins |
 | PATH (`.zshenv`, `.zprofile`) | no | yes |
-| `ws-doctor` in `~/.local/bin` | no | yes |
+| `check-configs` in `~/.local/bin` | no | yes |
 
 On its own, then, it is near empty: nothing is downloaded, PATH is left
 alone and nothing lands in a bin directory. That is the set for a Mac
@@ -31,7 +31,7 @@ someone else administers, where only approved software may run.
 One `bootstrap.sh`, idempotent — re-running it is the only verb. Edit
 `configs/`, never the deployed copy: bootstrap *copies* files out, so a
 fix made to `~/.zshrc` lasts until the next run and then silently
-vanishes. `ws-doctor` exists to catch exactly that.
+vanishes. `check-configs` exists to catch exactly that.
 
 ## Install
 
@@ -61,7 +61,7 @@ syntax, and the language servers stay off.
 ```sh
 git clone https://github.com/adames/dotfiles.git ~/dotfiles
 ~/dotfiles/bootstrap.sh
-~/dotfiles/bin/ws-doctor     # run from the clone; it is not installed
+~/dotfiles/bin/check-configs   # run from the clone; it is not installed
 ```
 
 The plugin-free editor keeps the Space leader, the options and the
@@ -76,7 +76,7 @@ the plugins it downloaded are still on disk:
 ```sh
 rm ~/.config/nvim/init.lua ~/.config/nvim/lazy-lock.json ~/.config/nvim/after/plugin/keymaps.lua
 rm -rf ~/.local/share/nvim/lazy
-rm ~/.local/bin/ws-doctor
+rm -f ~/.local/bin/check-configs ~/.local/bin/ws-doctor   # the second is its old name
 ```
 
 An old `~/.zshenv` and `~/.zprofile` from this repo are harmless (they
@@ -113,12 +113,12 @@ iTerm2, Left Option → Esc+.
 ## Verify
 
 ```sh
-ws-doctor            # does every deployed config still match configs/?
-                     # (guest machine: ~/dotfiles/bin/ws-doctor)
+check-configs        # does every deployed config still match configs/?
+                     # (guest machine: ~/dotfiles/bin/check-configs)
 tests/run-all.sh     # pure-bash critical path
 ```
 
-`ws-doctor` reads the same manifest bootstrap deploys from, so its
+`check-configs` reads the same manifest bootstrap deploys from, so its
 coverage can't drift from reality. The tests deploy into a throwaway
 `HOME` and look at what lands, never grep source text.
 
@@ -136,7 +136,7 @@ coverage can't drift from reality. The tests deploy into a throwaway
 ~/dotfiles/
 ├── bootstrap.sh    # entry point
 ├── lib/            # logging, install_file, the deploy manifest, the overlay hook
-├── bin/            # ws-doctor
+├── bin/            # check-configs
 ├── configs/        # tmux, zsh, nvim, vimrc, git, starship, ripgrep
 ├── tests/          # run-all.sh + the critical-path tests CI runs
 └── docs/           # architecture

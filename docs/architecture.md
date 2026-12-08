@@ -45,7 +45,7 @@ empty, and every file in it is inert on its own:
 
 What a guest does not get: PATH handling (whoever administers the Mac
 owns PATH), the full Neovim config (it clones a plugin manager and
-plugins from GitHub on first start), and `ws-doctor` in `~/.local/bin`.
+plugins from GitHub on first start), and `check-configs` in `~/.local/bin`.
 
 Nor does it clobber. The first overwrite of a file it didn't write keeps
 the old one as `<file>.pre-dotfiles`, and its contents move into the
@@ -68,9 +68,9 @@ files:
   It is data, not code.
 
 `config_manifest` in `lib/common.sh` appends those entries to its own,
-so `bootstrap.sh` deploys both and `ws-doctor` drift-checks both. A
+so `bootstrap.sh` deploys both and `check-configs` drift-checks both. A
 machine with an overlay is treated as owned: it gets the full set —
-PATH, the Neovim config with plugins, `ws-doctor` — and replaced files
+PATH, the Neovim config with plugins, `check-configs` — and replaced files
 are not kept as `.pre-dotfiles`.
 
 The overlay sources `lib/common.sh` for logging, `install_file` and
@@ -112,5 +112,5 @@ so the floor is enforced rather than remembered.
 | What gets deployed where | `config_manifest` in `lib/common.sh` — guest or owned set — plus the overlay's `manifest` |
 | Machine-specific settings | the untracked `.local` files |
 | Packages, OS settings | an overlay, or whoever administers the machine |
-| Health check | `bin/ws-doctor` (config drift) |
+| Health check | `bin/check-configs` (config drift) |
 | Run output | `lib/common.sh` — graded lines, `run_summary` |

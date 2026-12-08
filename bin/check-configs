@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ws-doctor — does every deployed config still match its source in configs/?
+# check-configs — does every deployed config still match its source in configs/?
 #
 # The one failure mode this setup keeps shipping: a config gets patched in
 # only one of its two homes. Fix the deployed copy under ~/.config and the
@@ -11,15 +11,15 @@
 # reality.
 #
 # Usage:
-#   ws-doctor            # report every pair
-#   ws-doctor --quiet    # print only problems
+#   check-configs            # report every pair
+#   check-configs --quiet    # print only problems
 #
 # Exit code is the number of drifted files (0 = clean).
 
 set -u
 
-# Unlike bootstrap, ws-doctor can't just walk up from its own path: it's
-# *deployed* to ~/.local/bin/ws-doctor, where that yields ~/.local. Try
+# Unlike bootstrap, check-configs can't just walk up from its own path: it's
+# *deployed* to ~/.local/bin/check-configs, where that yields ~/.local. Try
 # script-relative first but only accept it if lib/ is actually there (true in
 # the repo, and for a clone anywhere on disk — CI checks out to
 # /home/runner/work/...), then fall back to ~/dotfiles. DOTFILES_DIR wins.
@@ -35,8 +35,8 @@ fi
 
 # Fail loudly: a missing lib must not read as a clean run of zeroes.
 if [[ ! -f "$DOTFILES_DIR/lib/common.sh" ]]; then
-  printf 'ws-doctor: cannot find lib/common.sh under %s\n' "$DOTFILES_DIR" >&2
-  printf 'ws-doctor: set DOTFILES_DIR to your dotfiles checkout\n' >&2
+  printf 'check-configs: cannot find lib/common.sh under %s\n' "$DOTFILES_DIR" >&2
+  printf 'check-configs: set DOTFILES_DIR to your dotfiles checkout\n' >&2
   exit 2
 fi
 . "$DOTFILES_DIR/lib/common.sh"
@@ -50,7 +50,7 @@ for arg in "$@"; do
   esac
 done
 
-[[ -z "$QUIET" ]] && section "ws-doctor (config source/deploy drift)"
+[[ -z "$QUIET" ]] && section "check-configs (deployed files vs their sources)"
 
 total=0 drifted=0 missing=0
 while IFS='|' read -r src dst _; do
