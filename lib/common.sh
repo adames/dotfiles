@@ -3,7 +3,6 @@
 set -u
 
 : "${DOTFILES_DIR:=$HOME/dotfiles}"
-: "${CONFIGS_DIR:=$DOTFILES_DIR/configs}"
 
 # Colour off when stdout isn't a tty or NO_COLOR is set
 if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then

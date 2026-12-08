@@ -65,7 +65,7 @@ OS settings, configs that aren't true everywhere. The contract is two
 files:
 
 - `~/.local/state/dotfiles/overlay` holds the overlay's path. The
-  overlay's own bootstrap writes it.
+  overlay writes it.
 - `<overlay>/manifest` lists extra files to deploy, one `src|dst[|mode]`
   per line — `src` relative to the overlay, `dst` relative to `$HOME`.
   It is data, not code.
