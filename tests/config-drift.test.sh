@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Critical test: the deploy manifest and the drift check that reads it.
+# The deploy manifest and the drift check that reads it.
 #
 # Asserts behaviour, not source text: deploy into a throwaway HOME and look
 # at what lands. A test that a script *contains* a string passes while the
@@ -8,7 +8,7 @@
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 CHECKER="$REPO_ROOT/bin/check-configs"
 
 pass=0; fail=0
@@ -23,41 +23,25 @@ DOTFILES_DIR="$REPO_ROOT"
   exit 1
 }
 
-# owned_home — a throwaway HOME registered to an overlay with an empty
-# manifest, so config_manifest prints the owned set. Echoes "home overlay".
-owned_home() {
-  local h o; h="$(mktemp -d)"; o="$(mktemp -d)"
-  mkdir -p "$h/.local/state/dotfiles"
-  : > "$o/manifest"
-  printf '%s' "$o" > "$h/.local/state/dotfiles/overlay"
-  printf '%s %s' "$h" "$o"
-}
-
-# 1. Every source in both sets exists. A manifest entry pointing at a
-#    file that was renamed or deleted deploys nothing and warns forever.
+# 1. Every source exists. A manifest entry pointing at a file that was
+#    renamed or deleted deploys nothing and warns forever.
 test_manifest_sources_exist() {
-  local guest=0 owned=0 gone=0 src h o tmp
+  local n=0 gone=0 src tmp
   tmp="$(mktemp -d)"
   while IFS='|' read -r src _; do
     [[ -n "$src" ]] || continue
-    guest=$((guest + 1))
-    [[ -f "$src" ]] || { echo "FAIL: guest source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
+    n=$((n + 1))
+    [[ -f "$src" ]] || { echo "FAIL: source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
   done < <(HOME="$tmp" config_manifest)
-  read -r h o <<<"$(owned_home)"
-  while IFS='|' read -r src _; do
-    [[ -n "$src" ]] || continue
-    owned=$((owned + 1))
-    [[ -f "$src" ]] || { echo "FAIL: owned source missing: ${src#"$REPO_ROOT"/}"; gone=$((gone + 1)); }
-  done < <(HOME="$h" config_manifest)
-  rm -rf "$tmp" "$h" "$o"
+  rm -rf "$tmp"
 
-  # The floors are the coverage: a regression to a short hand-kept list
-  # is what they catch. Guest is small on purpose, but never empty.
-  if (( guest >= 5 && owned >= 10 && owned > guest && gone == 0 )); then
-    echo "PASS: all manifest sources present (guest $guest, owned $owned)"
+  # The floor is the coverage: a regression to a short hand-kept list is
+  # what it catches.
+  if (( n >= 10 && gone == 0 )); then
+    echo "PASS: all $n manifest sources present"
     ((pass++))
   else
-    echo "FAIL: manifest guest=$guest owned=$owned missing=$gone (expected >= 5, >= 10, 0)"
+    echo "FAIL: manifest has $n entries, $gone missing (expected >= 10, 0)"
     ((fail++))
   fi
 }
@@ -137,54 +121,39 @@ test_checker_runs() {
   fi
 }
 
-# 5. A machine with no overlay (one this repo is a guest on): only the
-#    near-empty set lands — nothing that sets PATH, fetches plugins or
-#    sits in a bin directory — and a gitconfig someone else wrote survives
-#    as the local layer instead of being clobbered.
-test_guest_machine() {
+# 5. No overlay: the whole set lands, git works with no delta on PATH,
+#    and identity gets a stub in the local layer rather than a guess.
+test_no_overlay() {
   local tmp; tmp="$(mktemp -d)"
-  printf '[user]\n\temail = me@elsewhere.example\n' > "$tmp/.gitconfig"
-  printf 'registry=https://npm.elsewhere.example\n' > "$tmp/.npmrc"
-  printf 'export MANAGED_TOOL=1\n' > "$tmp/.zshrc"
   ( HOME="$tmp" deploy_configs ) >/dev/null 2>&1
 
   local bad=""
-  grep -q elsewhere.example "$tmp/.npmrc" 2>/dev/null || bad="$bad ~/.npmrc clobbered;"
-  [[ -f "$tmp/.zshrc" && -f "$tmp/.tmux.conf" ]] || bad="$bad portable files missing;"
-  cmp -s "$REPO_ROOT/configs/vimrc" "$tmp/.vimrc" || bad="$bad ~/.vimrc not deployed;"
-  cmp -s "$REPO_ROOT/configs/vimrc" "$tmp/.config/nvim/init.vim" || bad="$bad nvim init.vim not deployed;"
-  [[ -e "$tmp/.config/nvim/init.lua" ]] && bad="$bad plugin-fetching nvim config deployed;"
-  [[ -e "$tmp/.zshenv" || -e "$tmp/.zprofile" ]] && bad="$bad PATH files deployed;"
-  [[ -e "$tmp/.local/bin" ]] && bad="$bad something landed in ~/.local/bin;"
-  grep -q me@elsewhere.example "$tmp/.gitconfig.local" 2>/dev/null || bad="$bad git identity lost;"
+  [[ -f "$tmp/.zshrc" && -f "$tmp/.tmux.conf" && -f "$tmp/.zshenv" ]] || bad="$bad shell files missing;"
+  [[ -f "$tmp/.config/nvim/init.lua" ]] || bad="$bad nvim config missing;"
+  [[ -x "$tmp/.local/bin/check-configs" ]] || bad="$bad check-configs not deployed;"
   cmp -s "$REPO_ROOT/configs/gitconfig" "$tmp/.gitconfig" || bad="$bad ~/.gitconfig not ours;"
-  grep -q MANAGED_TOOL "$tmp/.zshrc.local" 2>/dev/null || bad="$bad previous zshrc not carried into ~/.zshrc.local;"
-  # git must work with no delta on PATH: the pager resolves to less.
+  [[ -f "$tmp/.gitconfig.local" ]] || bad="$bad no ~/.gitconfig.local stub;"
   [[ "$(HOME="$tmp" PATH=/usr/bin:/bin git config core.pager)" == "" ]] || bad="$bad core.pager set;"
   rm -rf "$tmp"
 
   if [[ -z "$bad" ]]; then
-    echo "PASS: a guest machine gets the near-empty set and keeps its own gitconfig"
+    echo "PASS: with no overlay the whole set deploys"
     ((pass++))
   else
-    echo "FAIL: guest machine:$bad"
+    echo "FAIL: no overlay:$bad"
     ((fail++))
   fi
 }
 
-# 6. An overlay: its manifest entries deploy alongside ours, and — the
-#    machine being owned — a replaced file is not kept as .pre-dotfiles.
+# 6. An overlay: its manifest entries deploy alongside ours, comments and
+#    blank lines in it are skipped, and its modes are applied.
 test_overlay() {
-  local tmp ov; tmp="$(mktemp -d)"; ov="$(mktemp -d)"
+  local tmp ov base with; tmp="$(mktemp -d)"; ov="$(mktemp -d)"
+  base=$(HOME="$tmp" config_manifest | grep -c .)
   mkdir -p "$ov/configs" "$tmp/.local/state/dotfiles"
   echo "extra" > "$ov/configs/extra"
-  printf '# a comment\nconfigs/extra|.config/extra/config\nconfigs/extra|.local/bin/extra|755\n' > "$ov/manifest"
+  printf '# a comment\n\nconfigs/extra|.config/extra/config\nconfigs/extra|.local/bin/extra|755\n' > "$ov/manifest"
   printf '%s' "$ov" > "$tmp/.local/state/dotfiles/overlay"
-  printf 'export OLD=1\n' > "$tmp/.zshrc"
-  local base with bh bo
-  read -r bh bo <<<"$(owned_home)"
-  base=$(HOME="$bh" config_manifest | grep -c .)
-  rm -rf "$bh" "$bo"
   with=$(HOME="$tmp" config_manifest | grep -c .)
   ( HOME="$tmp" deploy_configs ) >/dev/null 2>&1
 
@@ -192,13 +161,11 @@ test_overlay() {
   (( with == base + 2 )) || bad="$bad manifest grew by $((with - base)), not 2;"
   cmp -s "$ov/configs/extra" "$tmp/.config/extra/config" || bad="$bad overlay file not deployed;"
   [[ -x "$tmp/.local/bin/extra" ]] || bad="$bad overlay mode not applied;"
-  [[ -e "$tmp/.zshrc.pre-dotfiles" ]] && bad="$bad kept .pre-dotfiles on an owned machine;"
-  [[ -f "$tmp/.config/nvim/init.lua" && -f "$tmp/.zshenv" && -x "$tmp/.local/bin/check-configs" ]] || bad="$bad owned set incomplete;"
-  [[ -e "$tmp/.vimrc" || -e "$tmp/.config/nvim/init.vim" ]] && bad="$bad guest editor config on an owned machine;"
+  [[ -f "$tmp/.zshrc" ]] || bad="$bad our own set missing;"
   rm -rf "$tmp" "$ov"
 
   if [[ -z "$bad" ]]; then
-    echo "PASS: an owned machine gets the full set plus the overlay's manifest"
+    echo "PASS: an overlay's manifest deploys alongside ours"
     ((pass++))
   else
     echo "FAIL: overlay:$bad"
@@ -208,7 +175,7 @@ test_overlay() {
 
 test_manifest_sources_exist
 test_deploy_configs_deploys_manifest
-test_guest_machine
+test_no_overlay
 test_overlay
 test_checker_covers_manifest
 test_checker_runs
