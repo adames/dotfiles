@@ -8,15 +8,46 @@ The terminal, the same on every Mac I sit at.
 Ghostty → tmux (C-Space) → zsh (vi-mode, fzf, zoxide) → Neovim (Space leader)
 ```
 
-This repo is the portable part: zsh, tmux, editor and git configs, and
-nothing else. It installs no packages, needs no sudo and touches no
-system settings. What a particular machine needs beyond that —
-packages, OS defaults, more configs — belongs to an
-[overlay](docs/architecture.md#overlays), a separate repo.
+A handful of config files, one script that puts them in place, and a
+check that they stayed there. It installs no packages, asks for no
+password and changes no system setting, so it is safe to run on a Mac
+that isn't mine.
 
-It deploys one of two sets:
+```sh
+git clone https://github.com/adames/dotfiles.git ~/dotfiles
+~/dotfiles/bootstrap.sh
+```
 
-| | Guest machine (no overlay) | Owned machine (overlay) |
+Idempotent. Re-running it is the only verb.
+
+## The ideas
+
+- **It installs nothing.** Configs only. Packages and OS settings belong
+  to whoever owns the machine — on mine, a private
+  [overlay](#overlays).
+- **A guest until told otherwise.** With no overlay registered it
+  assumes the Mac is someone else's: PATH is left alone, nothing lands
+  in a bin directory, and the editor config fetches no plugins.
+- **A guest never clobbers.** The first file it replaces is kept as
+  `<file>.pre-dotfiles`, and its contents carry into a `.local` layer
+  that ours reads last. Your identity and credential helpers survive.
+- **Every tool is optional.** Each hook checks for its binary first.
+  Stock zsh with nothing else installed is enough.
+- **Copies, and a check.** Files are copied out, never symlinked, so no
+  program can rewrite the repo by rewriting its own config. The cost is
+  drift, and `check-configs` reports it.
+- **One list, two readers.** `bootstrap.sh` deploys from a manifest and
+  `check-configs` verifies against the same one. What is deployed and
+  what is checked cannot disagree.
+- **Tested by doing.** The tests deploy into a throwaway `HOME` and look
+  at what lands. CI rejects bash-4 constructs, because macOS ships
+  bash 3.2.
+
+The reasoning is in [docs/architecture.md](docs/architecture.md).
+
+## Two sets
+
+| | Guest (no overlay) | Owned (overlay) |
 |---|---|---|
 | git settings, zsh, tmux keys | yes | yes |
 | starship and ripgrep configs (inert unless installed) | yes | yes |
@@ -24,64 +55,8 @@ It deploys one of two sets:
 | PATH (`.zshenv`, `.zprofile`) | no | yes |
 | `check-configs` in `~/.local/bin` | no | yes |
 
-On its own, then, it is near empty: nothing is downloaded, PATH is left
-alone and nothing lands in a bin directory. That is the set for a Mac
-someone else administers, where only approved software may run.
-
-One `bootstrap.sh`, idempotent — re-running it is the only verb. Edit
-`configs/`, never the deployed copy: bootstrap *copies* files out, so a
-fix made to `~/.zshrc` lasts until the next run and then silently
-vanishes. `check-configs` exists to catch exactly that.
-
-## Install
-
-```sh
-git clone https://github.com/adames/dotfiles.git ~/dotfiles
-~/dotfiles/bootstrap.sh
-```
-
-It never silently clobbers. The first time it replaces a file it didn't
-write, the old one is kept as `<file>.pre-dotfiles`, and its contents
-carry forward into the local layer ours reads last: a displaced
-`~/.gitconfig` becomes `~/.gitconfig.local` (identity, credential
-helpers), a displaced `~/.zshrc` seeds `~/.zshrc.local`.
-Machine-specific settings go in those `.local` files from then on — `git config --file ~/.gitconfig.local`, not `--global`,
-which the next run would revert.
-
-Every tool is optional. The zsh config turns on `starship`, `fzf`,
-`fd`, `zoxide` and the zsh plugins only where each is already
-installed, and works on stock zsh with none of them. `tmux.conf` and
-the editor config sit unused if their program is absent. On an owned
-machine `delta`, `tree-sitter`, `pyright-langserver` and `tsc` are
-optional too — without them git pages with `less`, nvim uses plain
-syntax, and the language servers stay off.
-
-### Guest machines
-
-```sh
-git clone https://github.com/adames/dotfiles.git ~/dotfiles
-~/dotfiles/bootstrap.sh
-~/dotfiles/bin/check-configs   # run from the clone; it is not installed
-```
-
-The plugin-free editor keeps the Space leader, the options and the
-`Space b…` buffer keys; `-` opens the built-in file browser. The `f…`,
-`gd`/`gr`/`K` and `Space tv` rows of the Keys table need the full
-Neovim config.
-
-A guest machine that once had the fuller set deployed still has those
-files. Neovim will not start with both `init.lua` and `init.vim`, and
-the plugins it downloaded are still on disk:
-
-```sh
-rm ~/.config/nvim/init.lua ~/.config/nvim/lazy-lock.json ~/.config/nvim/after/plugin/keymaps.lua
-rm -rf ~/.local/share/nvim/lazy
-rm -f ~/.local/bin/check-configs ~/.local/bin/ws-doctor   # the second is its old name
-```
-
-An old `~/.zshenv` and `~/.zprofile` from this repo are harmless (they
-only add Homebrew directories that exist, then read `~/.zshenv.local`);
-to drop them, `mv ~/.zshenv.local ~/.zshenv && rm ~/.zprofile`.
+Edit `configs/`, never the deployed copy. A fix made to `~/.zshrc`
+lasts until the next run and then silently vanishes.
 
 ## Keys
 
@@ -106,38 +81,79 @@ nvim map carries a `desc`.
 | nvim | `Space bn` / `bp` / `bd` / `bo` | next / previous / delete buffer / close others |
 | nvim | `Space tv` | open this file in a tmux pane to the right |
 
+On a guest the plugin-free editor keeps the Space leader, the options
+and the `Space b…` keys, and `-` opens the built-in file browser. The
+`f…`, `gd`/`gr`/`K` and `Space tv` rows need the full config.
+
 The terminal emulator has one requirement: left Option must send Alt
 (`M-c` above). In Ghostty that is `macos-option-as-alt = left`; in
 iTerm2, Left Option → Esc+.
+
+## Overlays
+
+An overlay is a second repo that owns the rest of a machine. It
+registers by writing its path to `~/.local/state/dotfiles/overlay` and
+lists its own files in a `manifest`; from then on this repo deploys and
+checks both sets, and treats the Mac as owned.
+
+Mine is private. It adds Homebrew, macOS defaults, a few more configs,
+and one word that keeps two laptops identical:
+
+| | |
+|---|---|
+| `mac` | Is this Mac current? Repos against GitHub, deployed configs against the repos, packages against the Brewfile. Changes nothing. |
+| `mac sync` | Pull both repos, copy the configs out. No password. |
+| `mac upgrade` | Sync, then packages and macOS defaults. |
+
+Change a config on one Mac, push, run `mac sync` on the other.
+
+## Settings that belong to one machine
+
+They go in untracked `.local` files, which ours read last:
+`~/.gitconfig.local` for identity, credential helpers and signing,
+`~/.zshrc.local` for the shell. Use
+`git config --file ~/.gitconfig.local`, not `--global`, which the next
+run would revert.
 
 ## Verify
 
 ```sh
 check-configs        # does every deployed config still match configs/?
-                     # (guest machine: ~/dotfiles/bin/check-configs)
-tests/run-all.sh     # pure-bash critical path
+                     # (guest: ~/dotfiles/bin/check-configs)
+tests/run-all.sh     # the tests CI runs
 ```
-
-`check-configs` reads the same manifest bootstrap deploys from, so its
-coverage can't drift from reality. The tests deploy into a throwaway
-`HOME` and look at what lands, never grep source text.
 
 ## Troubleshoot
 
 | Symptom | Fix |
 |---|---|
-| `python3` or `node` is the wrong version | a shell that missed `~/.zshenv`/`~/.zprofile` — re-run bootstrap, then `exec zsh` |
 | Config edit not live | you edited the deployed copy — fix `configs/`, re-run bootstrap |
+| `python3` or `node` is the wrong version | a shell that missed `~/.zshenv`/`~/.zprofile` — re-run bootstrap, then `exec zsh` |
 | `M-c` types `ç` | the terminal isn't sending left Option as Alt — see Keys |
+| Neovim won't start on a Mac that used to be owned | see below |
+
+A Mac that had the owned set and is now a guest still has those files.
+Neovim will not start with both `init.lua` and `init.vim`, and the
+plugins it downloaded are still on disk:
+
+```sh
+rm ~/.config/nvim/init.lua ~/.config/nvim/lazy-lock.json ~/.config/nvim/after/plugin/keymaps.lua
+rm -rf ~/.local/share/nvim/lazy
+rm -f ~/.local/bin/check-configs
+```
+
+Its old `~/.zshenv` and `~/.zprofile` are harmless: they only add
+Homebrew directories that exist, then read `~/.zshenv.local`. To drop
+them, `mv ~/.zshenv.local ~/.zshenv && rm ~/.zprofile`.
 
 ## Layout
 
 ```
 ~/dotfiles/
-├── bootstrap.sh    # entry point
-├── lib/            # logging, install_file, the deploy manifest, the overlay hook
+├── bootstrap.sh    # the one verb
 ├── bin/            # check-configs
 ├── configs/        # tmux, zsh, nvim, vimrc, git, starship, ripgrep
-├── tests/          # run-all.sh + the critical-path tests CI runs
+├── lib/            # logging, install_file, the manifest, the overlay hook
+├── tests/          # deploy into a throwaway HOME, inspect what lands
 └── docs/           # architecture
 ```
